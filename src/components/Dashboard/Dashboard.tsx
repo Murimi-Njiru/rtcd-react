@@ -1,7 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { io } from "socket.io-client";
+import { useEffect, useRef, useState } from "react";
+import { io, Socket } from "socket.io-client";
 import ChatBubble from "../ChatBubble/ChatBubble";
+import { IoIosSend } from "react-icons/io";
+import { Button, TextInput } from "flowbite-react";
+import RegisterModal from "../RegisterModal/RegisterModal";
 
 type Message = {
   id: string
@@ -10,58 +13,91 @@ type Message = {
   timestamp: string
 }
 
+const backendHost = import.meta.env.VITE_BACKEND_HOST;
+
 
 const Dashboard = () => {
   const [messages, setMessages] = useState<Message[]>([]);
+  const [text, setText] = useState<string>('');
   const [typingUser, setTypingUser] = useState(null);
-
-  const socket = io('http://localhost:3001'); // adjust if deployed
+  const [name, setName] = useState<string>('');
+  const socketRef = useRef<Socket | null>(null);
   
   const { data } = useQuery({
     queryKey: ['messages'],
-    queryFn: () => fetch('http://localhost:3001/api/messages', {method: 'GET',  headers: {
+    queryFn: () => fetch(backendHost + '/api/messages', {method: 'GET',  headers: {
       'Content-Type': 'application/json',
     }}).then(async res => {
       const data = await res.json();
-      console.log(data)
       setMessages(data);
+      return data;
     })
   });
 
+  const onSendMessageHandler = () => {
+    const body: Message = {
+      id: Date.now() + "",
+      user: name,
+      message: text,
+      timestamp: new Date().toISOString()
+    };
+    socketRef?.current?.emit("message", body);
+    setText("");
+  }
+
   useEffect(() => {
-    if (data) setMessages(data);
-  }, [data]);
+    if (text.trim()) {
+      socketRef.current?.emit("typing", { user: name });
+    }
+  }, [text]);
 
-  // useEffect(() => {
-  //   socket.on('message', (msg) => {
-  //     setMessages(prev => [...prev, msg]);
-  //     setTypingUser(null);
-  //   });
 
-  //   socket.on('typing', (payload) => {
-  //     setTypingUser(payload.user);
-  //   });
+  useEffect(() => {
+    socketRef.current = io(backendHost, {
+      path: '/ws/chat'
+    });
+    socketRef.current.on('message', (msg) => {
+      setMessages(prev => [...prev, msg]);
+      setTypingUser(null);
+    });
 
-  //   return () => socket.disconnect();
-  // }, []);
+    socketRef.current.on('typing', (payload) => {
+      setTypingUser(payload.user);
+    });
+
+    return () => {
+      socketRef?.current?.disconnect()
+    }
+  }, []);
 
   return (
-    <div className="flex flex-col h-screen max-w-md mx-auto bg-white p-4 border rounded shadow">
-      <div className="flex-1 overflow-y-auto mb-4">
+    <div className="flex flex-col h-screen w-full p-4 border rounded shadow">
+      <div className="flex w-full flex-col overflow-y-auto mb-4">
         {messages.map(msg => (
           <ChatBubble
             key={msg.id}
             user={msg.user}
             message={msg.message}
-            isSelf={false}
+            timestamp={msg.timestamp}
+            isSelf={msg.user === name}
           />
         ))}
       </div>
-      <input
-        className="border rounded p-2 w-full"
-        placeholder="Type a message..."
-        disabled
-      />
+      {
+        (typingUser && (typingUser !== localStorage.getItem("username"))) && <h4 className="italic text-xl">{typingUser} is typing...</h4>
+      }
+      <div className="flex">
+        <TextInput
+          className="w-fit"
+          placeholder="Type a message..."
+          value={text}
+          onChange={e => setText(e.target.value)}
+        />
+        <Button onClick={() =>onSendMessageHandler()}>
+          <IoIosSend title="Send" />
+        </Button>
+      </div>
+      <RegisterModal onChange={n => setName(n)} />
     </div>
   );
 };

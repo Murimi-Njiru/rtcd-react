@@ -1,20 +1,27 @@
 
 import { Button, Label, Modal, ModalBody, ModalHeader, TextInput } from "flowbite-react";
-import { useState } from "react";
+import { useEffect, useState, type FC } from "react";
 
-const RegisterModal = () => {
+type Props = {
+  onChange: (name: string) => void
+}
+const RegisterModal: FC<Props> = ({onChange}) => {
 
   const [openModal, setOpenModal] = useState(true);
   const [name, setName] = useState("");
 
   function onCloseModal() {
     setOpenModal(false);
-    setName("");
+  };
+
+  const onSubmit = () => {
+    localStorage.setItem("username", name);
+    setOpenModal(false);
+    onChange(name)
   }
 
   return (
     <>
-      <Button onClick={() => setOpenModal(true)}>Toggle modal</Button>
       <Modal show={openModal} size="md" onClose={onCloseModal} popup>
         <ModalHeader />
         <ModalBody>
@@ -33,7 +40,7 @@ const RegisterModal = () => {
               />
             </div>
             <div className="w-full">
-              <Button>Submit</Button>
+              <Button onClick={() => onSubmit()}>Submit</Button>
             </div>
           </div>
         </ModalBody>
